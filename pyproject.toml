@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lunarpin"
+version = "1.0.0"
+authors = [
+    { name = "Subhra Jyoti Dey" }
+]
+description = "Modular LunarPIN spatial addressing & pathfinding framework for lunar operations"
+readme = "README.md"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "cbor2>=5.4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lunarpin*"]

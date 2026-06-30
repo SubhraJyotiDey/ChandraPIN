@@ -1,134 +1,99 @@
-# LunarPIN Spatial Addressing and Heatmap Analysis Tool
+# LunarPIN Framework: Geodesic Hierarchical Spatial Addressing & Routing
 
-This project implements the **LunarPIN Digital Spatial Addressing Protocol** in Python and provides a **Heatmap Analysis Tool** to extract lunar water ice and surface scattering locations from $m-\chi$ polarimetric decomposition remote sensing images (PNG/PDF).
-
-## Table of Contents
-1. [Protocol Specifications](#1-protocol-specifications)
-2. [Project Structure](#2-project-structure)
-3. [Installation](#3-installation)
-4. [API Usage](#4-api-usage)
-5. [CLI Tool Usage](#5-cli-tool-usage)
-6. [Testing](#6-testing)
+The **LunarPIN Framework** is an institutional-grade, modular Python package defining a hierarchical geodesic addressing schema on the lunar surface. It integrates spatial indexing with kinematic traversability telemetry, space-grade CBOR/DTN serialization, and central command state sync networks.
 
 ---
 
-## 1. Protocol Specifications
+## 1. Package Architecture
 
-- **Reference Ellipsoid**: IAU/IAG Moon-2000 Datum ($R = 1,737,400$ meters, $f = 0.0$).
-- **Alphabet**: `23456789CJKLMPFT` (16 phonetic-distinct characters).
-- **Coordinate Grid Division**:
-  ```
-  Row 0: F, C, 9, 8
-  Row 1: J, 3, 2, 7
-  Row 2: K, 4, 5, 6
-  Row 3: L, M, P, T
-  ```
-- **Planar Grid Resolution**: Level 10 recursive division provides a cell of exactly $\approx 5.20\text{ m} \times 5.20\text{ m}$.
-- **DTN CBOR Packaging**: Compressed as a 4-bit-per-character binary stream wrapped in standard CBOR major type 2 byte-string.
-  - 10-char LunarPIN -> 5 bytes payload (CBOR header `0x45`).
+The framework is structured as follows:
 
----
-
-## 2. Project Structure
-
-```
+```text
 lunarpin_analyzer/
-├── lunarpin/
-│   ├── __init__.py          # Package entry point
-│   ├── coordinates.py       # Geodetic calculations & projections
-│   ├── encoding.py          # LunarPIN encoder/decoder
-│   ├── dtn.py               # Delay-Tolerant Networking serializer
-│   └── analyzer.py          # Heatmap color segmentation & clustering
-├── tests/
-│   └── test_lunarpin.py     # Unit test suite
-├── main.py                  # CLI entry point
-├── requirements.txt         # Package dependencies
-└── README.md                # Documentation (this file)
+├── pyproject.toml             # PEP 517 build configuration
+├── LICENSE                    # MIT license
+├── README.md                  # Technical specification & documentation
+├── lunarpin/                  # Production Library
+│   ├── __init__.py            # API Exposition
+│   ├── datums.py              # Geodetic constants (IAU Moon-2000)
+│   ├── core_hex.py            # Level-12 Recursive Aperture-4 Geodesic Tiling Engine
+│   ├── weights.py             # Asymmetric directional friction weight frames
+│   ├── dtn.py                 # Space-optimized 18-byte CBOR/DTN serializer
+│   ├── central.py             # Central Command registry & state broadcast engine
+│   └── interfaces.py          # Asymmetric machine telemetry vs. astronaut HUD presenters
+└── tests/
+    └── test_flight_bounds.py  # Automated flight-safety assertions
 ```
+
+---
+
+## 2. Technical Specifications
+
+### 2.1 Geodetic Datum & Hexagonal Engine
+*   **Coordinate Reference System:** IAU/IAG Moon-2000 ellipsoid model ($R = 1,737,400\text{ meters}$, flattening $f = 0.0$, perfect sphere).
+*   **Alphabet:** 16 phonetically distinct characters (`23456789CJKLMPFT`) selected to eliminate VHF/voice communication errors under high-radiation solar environments.
+*   **Hierarchical Resolution:** Operates on an Aperture-4 recursive grid subdivision down to **Level 12** ($\approx 0.92\text{m}$ micro-cell tactical precision).
+*   **Forward Geocoding Output:** Standardized formatted string: `XXX-XXX-XXX-XXX`.
+
+### 2.2 Asymmetric Kinematic Weights
+Unlike standard 2D static coordinates, LunarPIN tiles carry directional traversability indices:
+*   **Permanent Solar Constancy Layer:** Solar reach probability score $[0.0, 1.0]$ sourced from satellite telemetry.
+*   **Dynamic Traversability Layer:** Heading-dependent path weights representing friction, terrain slope, or obstacles (6 directions matching hexagonal cell edges).
+*   **Telemetry Byte Compression:** Compresses permanent solar reach and active heading traversability into a single compact 8-bit telemetry byte:
+    *   **Bits [7:4]** $\rightarrow$ Variable Traversability Cost (0–15 scale)
+    *   **Bits [3:0]** $\rightarrow$ Permanent Solar Reach Score (0–15 scale)
+
+### 2.3 Delay-Tolerant Networking (DTN) Serialization
+Framer coordinates and environmental states are compressed into a compact **18-byte CBOR Major Type array** layout:
+*   **6-byte binary payload** encoding the 12-char coordinate string (4 bits per character).
+*   **1-byte telemetry bitmask** specifying solar reach and directional terrain friction.
+*   **Variable/Text state payload** indicating relative positioning anchors or lost-tracking modes.
 
 ---
 
 ## 3. Installation
 
-1. Install Python 3.8 or higher.
-2. Install the dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-   *Note: `pymupdf` is required only if processing PDF files.*
-
----
-
-## 4. API Usage
-
-### Geodetic Coordinate Transformations
-```python
-from lunarpin import selenographic_to_cartesian, cartesian_to_selenographic
-
-# Selenographic to Cartesian (ECEF equivalent)
-cart = selenographic_to_cartesian(-80.5, 45.2, -150.0)
-print(cart)  # {'x': ..., 'y': ..., 'z': ...}
-
-# Cartesian to Selenographic
-coord = cartesian_to_selenographic(cart['x'], cart['y'], cart['z'])
-print(coord)  # {'latitude': -80.5, 'longitude': 45.2, 'altitude': -150.0}
-```
-
-### LunarPIN Encoding and Decoding
-```python
-from lunarpin import encode_coordinates, decode_pin
-
-# Encode coordinate
-pin = encode_coordinates(-89.9, 0.0)
-print(pin)  # e.g., 'LMT-PPP-MMMM'
-
-# Decode PIN
-coords = decode_pin("LMT-PPP-MMMM")
-print(coords)  # {'latitude': ..., 'longitude': ...}
-```
-
-### Delay-Tolerant Networking (DTN) CBOR Serialization
-```python
-from lunarpin import encode_dtn, decode_dtn
-
-# Compress LunarPIN into CBOR byte string
-cbor_data = encode_dtn("LPJ-K8T-P4C3")
-print(cbor_data.hex())  # '45bd9a6fd281'
-
-# Decompress back to LunarPIN
-pin = decode_dtn(cbor_data)
-print(pin)  # 'LPJ-K8T-P4C3'
+Install the package in editable mode with dependencies:
+```bash
+pip install -e .
 ```
 
 ---
 
-## 5. CLI Tool Usage
+## 4. Quick Start Usage
 
-The CLI script (`main.py`) processes polarimetric remote sensing heatmaps and isolates regions based on scattering dominance.
+### Geodesic Hex Encoding
+```python
+from lunarpin.core_hex import GeodesicHexEngine
 
-### Run with Equirectangular Bounding Box
-For heatmaps mapped in Equirectangular (Plate Carrée) projection, specify the latitude and longitude bounds:
-```bash
-python main.py /path/to/heatmap.png --projection equirectangular --bounds -90 90 -180 180
+# Forward project coordinates to a Level-12 LunarPIN token
+hex_token = GeodesicHexEngine.ForwardProjection(-89.9, 45.0)
+print(hex_token) # e.g. "TFC-M27-P3K-L4J"
 ```
 
-### Run with Polar Stereographic (South/North Pole)
-For polar heatmaps, specify the pole, outer limit latitude, and central meridian longitude:
-```bash
-python main.py /path/to/polar_heatmap.pdf --projection polar --pole South --lat-limit -80 --lon-meridian 0 --out-dir ./output
-```
+### Telemetry Weight Update & DTN Serialization
+```python
+from lunarpin.weights import AsymmetricTelemetryFrame
+from lunarpin.dtn import DtnSerializer
 
-### Output Files Generated
-1. **`lunar_ice_locations.csv`**: Contains pinpointed cluster centroids of water ice (Volume Scattering / Green dominant).
-2. **`lunar_ice_locations_raw.csv`**: Contains individual downsampled pixels belonging to green regions.
-3. **`lunar_surface_locations.csv`**: Contains pinpointed cluster centroids of surface scattering (Blue dominant).
-4. **`lunar_surface_locations_raw.csv`**: Contains individual downsampled pixels belonging to blue regions.
+# Instantiate weight frame (solar score 0.8)
+frame = AsymmetricTelemetryFrame("TFC-M27-P3K-L4J", permanent_solar_score=0.8)
+
+# Update heading difficulty (ingress direction 0 has a slope multiplier of 4.0)
+frame.update_heading_cost(ingress_direction=0, friction_multiplier=4.0)
+
+# Pack frame into an 18-byte DTN packet
+packet = DtnSerializer.SerializeFrame(
+    "TFC-M27-P3K-L4J", frame, current_heading=0, tracking_mode="RELATIVE", anchor_id="LANDER1"
+)
+print(packet.hex())
+```
 
 ---
 
-## 6. Testing
+## 5. Testing & Verification
 
-Run the automated test suite to verify code correctness:
+Run the automated flight-safety test suite:
 ```bash
-python -m unittest tests/test_lunarpin.py
+python -m unittest tests/test_flight_bounds.py
 ```
