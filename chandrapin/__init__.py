@@ -1,30 +1,34 @@
 """
-LunarPIN Framework - Explicit API Exposition
+ChandraPIN Framework - Explicit API Exposition
 """
 from .datums import (
     MOON_EQUATORIAL_RADIUS_METERS,
     MOON_FLATTENING_FACTOR,
-    LUNARPIN_ALPHABET,
+    CHANDRAPIN_ALPHABET,
     ALPHABET_LOOKUP,
-    APERTURE_FACTOR,
-    MAX_RECURSION_DEPTH
+    MAX_RECURSION_DEPTH,
+    HEX_CELL_SIZE_METERS,
 )
 from .core_hex import GeodesicHexEngine
 from .weights import AsymmetricTelemetryFrame
 from .dtn import DtnSerializer
-from .central import LunarCentralRegistry
+from .central import ChandraCentralRegistry
 from .interfaces import DualPresentationEngine
 
+# LOW-3: Programmatically accessible version
+__version__ = "1.0.0"
+
 __all__ = [
+    "__version__",
     "MOON_EQUATORIAL_RADIUS_METERS",
     "MOON_FLATTENING_FACTOR",
-    "LUNARPIN_ALPHABET",
+    "CHANDRAPIN_ALPHABET",
     "ALPHABET_LOOKUP",
-    "APERTURE_FACTOR",
     "MAX_RECURSION_DEPTH",
+    "HEX_CELL_SIZE_METERS",
     "GeodesicHexEngine",
     "AsymmetricTelemetryFrame",
     "DtnSerializer",
-    "LunarCentralRegistry",
+    "ChandraCentralRegistry",
     "DualPresentationEngine",
 ]

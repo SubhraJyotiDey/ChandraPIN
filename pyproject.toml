@@ -3,23 +3,31 @@ requires = ["setuptools>=61.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lunarpin"
+name = "chandrapin"
 version = "1.0.0"
 authors = [
     { name = "Subhra Jyoti Dey" }
 ]
-description = "Modular LunarPIN spatial addressing & pathfinding framework for lunar operations"
+description = "Modular ChandraPIN spatial addressing & pathfinding framework for lunar operations"
 readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Topic :: Scientific/Engineering :: Astronomy",
 ]
 dependencies = [
     "cbor2>=5.4.0",
 ]
 
+# LOW-2: Project URLs for PyPI and GitHub discoverability
+[project.urls]
+Homepage = "https://github.com/subhrajyotidey/ChandraPIN"
+Repository = "https://github.com/subhrajyotidey/ChandraPIN"
+Issues = "https://github.com/subhrajyotidey/ChandraPIN/issues"
+
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["lunarpin*"]
+include = ["chandrapin*"]

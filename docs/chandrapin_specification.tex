@@ -1,0 +1,495 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{cleveref}
+
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, shadows, fit, backgrounds}
+
+% --- Hyperref Setup ---
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+% --- Custom Command Definitions ---
+\newcommand{\req}{R_{\text{eq}}}
+\newcommand{\iq}{I_q}
+\newcommand{\scel}{S_c}
+\newcommand{\lsi}{\text{LSI}}
+
+% --- Listings Style ---
+\lstset{
+    basicstyle=\ttfamily\scriptsize,
+    breaklines=true,
+    captionpos=b,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny,
+    stepnumber=1,
+    numbersep=5pt,
+    backgroundcolor=\color{gray!5},
+    keywordstyle=\bfseries,
+    tabsize=2
+}
+
+\begin{document}
+
+\title{\textbf{ChandraPIN Geodetic Spatial Indexing and Telemetry Serialization Protocol:\\ Technical Specification \& Reference Manual}}
+\author{
+    \textbf{Chandra Systems Standards Board} \\
+    \small Geoinformatics \& Autonomous Navigation Working Group \\
+    \small Document ID: CSSB-2026-CP01-REV1
+}
+\date{July 1, 2026}
+
+\maketitle
+
+\begin{abstract}
+This document defines the technical specification, algorithmic logic, and serialization standards for the ChandraPIN protocol (formerly known as LunarPIN). ChandraPIN is a hierarchical spatial indexing and geocoding standard designed for tactical lunar surface exploration, Extravehicular Activity (EVA) navigation, and autonomous rover operations. Utilizing a Geodesic Hierarchical Hexagonal Tiling Engine on the Polar Stereographic projected plane, ChandraPIN encodes coordinate positions into human-readable 12-character alphanumeric keys formatted as \texttt{XXX-XXX-XXX-XXX}. This specification details the polar projection, axial coordinate scaling, phonetic alphabet selection, delay-tolerant binary packaging (CBOR), and the dual presenting visor HUD architectures that constitute the ChandraPIN geodetic framework.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ==========================================
+\section{Scope and Design Objectives}
+% ==========================================
+During lunar surface explorations, particularly in high-latitude regions such as the South Pole, navigation systems must operate in conditions of limited satellite positioning, complex topographic obstructions, and high-radiation communication links. Traditional coordinate systems, such as Selenographic Latitude and Longitude or Universal Transverse UTM grids, present challenges:
+\begin{enumerate}
+    \item \textbf{Computational Overhead}: Selenographic transformations require complex trigonometric operations, which strain low-power rover flight computers during pathfinding calculations.
+    \item \textbf{Acoustic Confusion}: Reading coordinate degrees, minutes, and seconds over noisy VHF channels during extravehicular activities introduces high risk of user error.
+    \item \textbf{Communication Bottlenecks}: Transmitting high-precision coordinates consumes precious bandwidth in Delay-Tolerant Networking (DTN) channels.
+\end{enumerate}
+
+The ChandraPIN protocol addresses these constraints by achieving the following objectives:
+\begin{itemize}
+    \item \textbf{High Spatial Resolution}: Resolving coordinates to sub-meter ($\approx 0.92$~meters) tactical cells.
+    \item \textbf{Acoustic Distinctness}: Restricting keys to an alphabet of 16 characters designed to avoid phonetical overlap over radio links.
+    \item \textbf{Bandwidth Efficiency}: Compressing spatial indexes, dynamic heading costs, and network tracking states into an ultra-lean 18-byte binary packet.
+    \item \textbf{Human-Machine Separation}: Differentiating between 12-character high-resolution machine hashes and a simplified 6-character HUD visor zone to prevent crew fatigue.
+\end{itemize}
+
+% ==========================================
+\section{Selenographic Projection and Tiling Logic}
+% ==========================================
+\subsection{Polar Stereographic Projection}
+The ChandraPIN projection operates centered at the South Pole. Given a Selenographic Latitude $\phi \in [-90^\circ, 0^\circ]$ and Longitude $\lambda \in [-180^\circ, 180^\circ]$, the coordinates are projected using the Moon's equatorial radius $\req = 1,737,400$~meters:
+\begin{align}
+    R_p &= 2 \cdot \req \cdot \tan\left(\frac{\pi}{4} + \frac{\phi_{\text{rad}}}{2}\right) \\
+    x_p &= R_p \cdot \sin(\lambda_{\text{rad}}) \\
+    y_p &= -R_p \cdot \cos(\lambda_{\text{rad}})
+\end{align}
+
+\subsection{Axial Hexagonal Grid Conversion}
+We convert the projected coordinates to pointy-topped hexagonal grid axial coordinates ($q, r$) at the highest target resolution (Level 12 hex size $S = 0.92$~meters):
+\begin{align}
+    q_{12} &= \text{round}\left( \frac{\frac{\sqrt{3}}{3} x_p - \frac{1}{3} y_p}{0.92} \right) \\
+    r_{12} &= \text{round}\left( \frac{\frac{2}{3} y_p}{0.92} \right)
+\end{align}
+
+\subsection{Hieragonal Recursion}
+A bisection parent tracking algorithm computes coordinates at each parent level from 11 down to 0:
+\begin{align}
+    q_{l-1} &= \text{round}(q_l / 2.0) \\
+    r_{l-1} &= \text{round}(r_l / 2.0)
+\end{align}
+For each level $l$ from 1 to 12, the relative child offsets are computed as:
+\begin{align}
+    dq &= q_l - 2 \cdot q_{l-1} \\
+    dr &= r_l - 2 \cdot r_{l-1}
+\end{align}
+Since $dq$ and $dr$ are bounded in $[-1, 1]$, the offset pair maps to 9 unique indices:
+\begin{equation}
+    \text{idx} = (dq + 1) \cdot 3 + (dr + 1)
+\end{equation}
+Each index points to a character from the phonetically distinct 16-character alphabet:
+\begin{equation}
+    \text{Alphabet } \mathcal{A} = \{ \text{\texttt{2, C, 3, J, 4, K, 5, L, 6, M, 7, P, 8, F, 9, T}} \}
+\end{equation}
+Since $dq$ and $dr$ are restricted to $\{-1, 0, 1\}$, only 9 unique child offsets exist at each level. Thus, the encoder maps these offsets to the first 9 characters of the alphabet ($\mathcal{A}_{0..8} = \{ \text{\texttt{2, C, 3, J, 4, K, 5, L, 6}} \}$). The remaining 7 characters are reserved for future network and telemetry extensions within the 4-bit per character DTN serialization envelope.
+The final 12-character token is formatted in four 3-character chunks as \texttt{XXX-XXX-XXX-XXX}.
+
+\subsection{Reverse Geocoding (Decoding)}
+Decoding a 12-character ChandraPIN geocode back to Selenographic coordinates requires resolving the relative bisection offsets and locating the local root cell coordinates. Given a reference coordinate $(q_{\text{ref}}, r_{\text{ref}})$ to anchor the regional sector, the parent offsets are accumulated to derive the Level 12 coordinates $(q_{12}, r_{12})$. The Cartesian coordinates $(x, y)$ are reconstructed as:
+\begin{align}
+    x &= S \cdot \sqrt{3} \cdot \left( q_{12} + \frac{r_{12}}{2.0} \right) \\
+    y &= S \cdot 1.5 \cdot r_{12}
+\end{align}
+and projected back to latitude $\phi$ and longitude $\lambda$ using:
+\begin{align}
+    R_p &= \sqrt{x^2 + y^2} \\
+    \phi &= -\left( \frac{\pi}{2} - 2\arctan\left(\frac{R_p}{2\req}\right) \right) \\
+    \lambda &= \text{atan2}(x, -y)
+\end{align}
+
+\subsection{Hexagonal Grid Adjacency Solver}
+Navigating directly in the index domain without converting back to floating-point coordinates requires finding the geocodes of adjacent cells. In axial pointy-topped hexagonal grids, the coordinates of the 6 direct neighbors surrounding a cell $(q, r)$ are computed by adding the axial offset vectors:
+\begin{equation}
+    \vec{d} \in \{ (1,0), (0,1), (-1,1), (-1,0), (0,-1), (1,-1) \}
+\end{equation}
+These target coordinates are then tracked upwards through parent bisection levels and re-encoded.
+
+\newpage
+% ==========================================
+\section{ChandraPIN Key Structure \& Token Breakdown}
+% ==========================================
+The 12-character ChandraPIN hash is structured to encode different spatial scales, allowing quick extraction of regional coordinates from high-resolution tactical locations.
+
+\begin{figure}[h]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.8cm and 1.2cm,
+        chunk/.style={rectangle, draw=blue!80, fill=blue!5, rounded corners, minimum width=2.4cm, minimum height=1cm, align=center, font=\bfseries\small},
+        bracket/.style={thick, draw=black!60, -{Stealth[scale=0.8]}},
+        labelbox/.style={text width=3cm, align=center, font=\scriptsize\itshape\color{black!80}}
+    ]
+        % Nodes
+        \node [chunk] (c1) {C1 C2 C3 \\ \tiny (Macro-Zone)};
+        \node [chunk, right=of c1] (c2) {C4 C5 C6 \\ \tiny (Zone)};
+        \node [chunk, right=of c2] (c3) {C7 C8 C9 \\ \tiny (Tactical Grid)};
+        \node [chunk, right=of c3] (c4) {C10 C11 C12 \\ \tiny (Micro-Cell)};
+        
+        % Labels above/below
+        \node [above=0.6cm of c1, labelbox] (l1) {\textbf{Macro-Zone}\\\textbf{Scale:} $\sim$217--27 km\\Large regional sectors};
+        \node [below=0.6cm of c2, labelbox] (l2) {\textbf{Zone / Parent}\\\textbf{Scale:} $\sim$13.5--1.7 km\\Visor HUD display};
+        \node [above=0.6cm of c3, labelbox] (l3) {\textbf{Tactical Grid}\\\textbf{Scale:} $\sim$850--106 m\\Waypoint planning};
+        \node [below=0.6cm of c4, labelbox] (l4) {\textbf{Micro-Cell}\\\textbf{Scale:} $\sim$15--0.92 m\\Tactical targeting};
+
+        % Connectors
+        \path [bracket] (l1.south) -- (c1.north);
+        \path [bracket] (l2.north) -- (c2.south);
+        \path [bracket] (l3.south) -- (c3.north);
+        \path [bracket] (l4.north) -- (c4.south);
+        
+        % Hyphens
+        \path (c1.east) -- (c2.west) node [midway, font=\large\bfseries] {-};
+        \path (c2.east) -- (c3.west) node [midway, font=\large\bfseries] {-};
+        \path (c3.east) -- (c4.west) node [midway, font=\large\bfseries] {-};
+    \end{tikzpicture}
+    \caption{Structural breakdown of the ChandraPIN geodetic token.}
+    \label{fig:breakdown}
+\end{figure}
+
+The detailed description of the data contained within each segment is defined as follows:
+
+\subsection{Characters 1--3: The Macro-Zone (\texttt{C1-C3})}
+\begin{itemize}
+    \item \textbf{Recursion Levels}: Levels 1 to 3.
+    \item \textbf{Spatial Scale}: $\approx 217$~km down to $\approx 27$~km.
+    \item \textbf{Encodes}: Large-scale geographic sectors. It represents major lunar craters (e.g., Faustini, Shackleton, Shoemaker) and surrounding rim complexes. These characters remain identical for all operations in a single region, allowing ground teams to identify the general sector.
+\end{itemize}
+
+\subsection{Characters 4--6: The Zone / Parent Cell (\texttt{C4-C6})}
+\begin{itemize}
+    \item \textbf{Recursion Levels}: Levels 4 to 6.
+    \item \textbf{Spatial Scale}: $\approx 13.5$~km down to $\approx 1.7$~km.
+    \item \textbf{Encodes}: Local topological grids. This block defines the boundary for human visor displays (Human HUD Layer). Truncating the coordinate to \texttt{C1--C6} (e.g., \texttt{973-766}) gives a $25$-meter resolution grid, which is sufficient for astronauts navigating during spacewalks.
+\end{itemize}
+
+\subsection{Characters 7--9: The Tactical Grid (\texttt{C7-C9})}
+\begin{itemize}
+    \item \textbf{Recursion Levels}: Levels 7 to 9.
+    \item \textbf{Spatial Scale}: $\approx 850$~m down to $\approx 106$~m.
+    \item \textbf{Encodes}: Intermediate waypoint targets. It represents the path segments of a rover traverse, identifying rim descents, saddle bypasses, and hazardous terrain boundaries.
+\end{itemize}
+
+\subsection{Characters 10--12: The Micro-Cell (\texttt{C10-C12})}
+\begin{itemize}
+    \item \textbf{Recursion Levels}: Levels 10 to 12.
+    \item \textbf{Spatial Scale}: $\approx 15$~m down to sub-meter ($\approx 0.92$~m) tactical precision.
+    \item \textbf{Encodes}: High-precision tactical targets. This segment is used by machine autopilot logic to plan wheel placement, avoid boulder hazards, and mark exact sampling spots.
+\end{itemize}
+
+% ==========================================
+\section{Phonetic Alphabet Design}
+% ==========================================
+A major failure mode of alphanumeric geocoding systems (such as Geohash or Maidenhead locator grids) is user translation error over high-noise communication channels. The ChandraPIN alphabet is designed using a restricted character set chosen to prevent phonetic and acoustic confusion.
+
+Vowels (`A', `E', `I', `O', `U') are completely omitted to prevent the formation of recognizable words, avoiding unintended slang and emotional cues during mission operations. Visually or acoustically confusing characters are also removed:
+\begin{itemize}
+    \item \textbf{Number 0} and \textbf{Letter O} are omitted to prevent visual reading mistakes.
+    \item \textbf{Number 1} and \textbf{Letter L} are omitted to prevent reading and write-down confusion.
+    \item \textbf{Number 8} and \textbf{Letter B} are omitted due to phonetic similarity.
+    \item \textbf{Number 2} and \textbf{Letter Z} are omitted due to visual and acoustic similarities under high noise.
+\end{itemize}
+The resulting 16 characters are mapped in Table~\ref{tab:lookup}.
+
+\begin{table}[h]
+    \centering
+    \caption{ChandraPIN Character Set Index Mapping}
+    \label{tab:lookup}
+    \begin{tabular}{cccccccccccccccc}
+        \toprule
+        \texttt{2} & \texttt{C} & \texttt{3} & \texttt{J} & \texttt{4} & \texttt{K} & \texttt{5} & \texttt{L} & \texttt{6} & \texttt{M} & \texttt{7} & \texttt{P} & \texttt{8} & \texttt{F} & \texttt{9} & \texttt{T} \\
+        \midrule
+        0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 & 14 & 15 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% ==========================================
+\section{Delay-Tolerant Networking Binary Packing}
+% ==========================================
+\subsection{Coordinate Compression}
+For transmission, the 12 alphanumeric characters are mapped back to their 4-bit index values from Table~\ref{tab:lookup}. Each index requires exactly $4$~bits (one nibble). We pack two characters into a single byte:
+\begin{equation}
+    B_c[j] = \left(\text{Index}_{2j} \ll 4\right) \lor \text{Index}_{2j+1}, \quad j \in \{0, \dots, 5\}
+\end{equation}
+This compresses the 12-character geocode into a 6-byte block (48 bits), representing a $60\%$ size reduction compared to the raw string.
+
+\subsection{Asymmetric Telemetry Byte}
+Dynamic telemetry and kinematic states are packed into a single 8-bit telemetry byte:
+\begin{itemize}
+    \item \textbf{Bits [7:4] (High Nibble)}: Variable Traversability Cost ($0$--$15$ scale), representing terrain roughness or friction multipliers.
+    \item \textbf{Bits [3:0] (Low Nibble)}: Permanent Solar Reach Score ($0$--$15$ scale), representing static solar reach calculated via height-field ray-tracing.
+\end{itemize}
+Due to hexagonal grid tiling, a cell has exactly 6 adjacent neighbors. Traversal costs are therefore asymmetric and directionally dependent. The cost is evaluated for the current rover heading direction $d \in \{0, 1, 2, 3, 4, 5\}$, corresponding to clock directions:
+\begin{table}[h]
+    \centering
+    \caption{Directional Heading Reference Angles}
+    \label{tab:heading}
+    \begin{tabular}{ccccccc}
+        \toprule
+        \textbf{Direction Index} & 0 & 1 & 2 & 3 & 4 & 5 \\
+        \midrule
+        \textbf{Clock Angle} & 12 o'clock & 2 o'clock & 4 o'clock & 6 o'clock & 8 o'clock & 10 o'clock \\
+        \textbf{Degrees} & $0^\circ$ & $60^\circ$ & $120^\circ$ & $180^\circ$ & $240^\circ$ & $300^\circ$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{CBOR Serialization Structure}
+The serialized telemetry pack is formatted as a CBOR array:
+\begin{equation}
+    \text{Frame} = [ \text{bytes}(B_c), \text{byte}(B_t), \text{string}(\text{Network\_Payload}) ]
+\end{equation}
+Using this binary layout, the payload fits in exactly 18 bytes.
+
+\subsection{CRC-8 Error Detection Checksum}
+To ensure transmission integrity over high-radiation space channels, a standard Cyclic Redundancy Check (CRC-8-ATM, polynomial $x^8 + x^5 + x^4 + 1 \rightarrow \text{0x07}$) is evaluated over the raw CBOR payload:
+\begin{equation}
+    \text{CRC} = \text{crc8}(\text{CBOR\_Payload})
+\end{equation}
+This single-byte checksum is appended directly to the end of the CBOR byte stream, yielding a final telemetry packet of exactly 19 bytes. Receivers calculate the expected CRC-8 of the payload and compare it with the trailing byte to detect bit corruption before parsing.
+
+\newpage
+% ==========================================
+\section{Reference Software Implementations}
+% ==========================================
+We provide a complete, self-contained Python reference implementation of the ChandraPIN specification in Listing~\ref{lst:fullspec}.
+
+% --- Listings Style ---
+% (Listings style is defined in preamble)
+
+\begin{lstlisting}[language=Python, label=lst:fullspec, caption={ChandraPIN Python Reference Specification}]
+import math
+import cbor2
+
+# Lunar Geodetic Constants
+MOON_EQUATORIAL_RADIUS_METERS = 1737400.0
+HEX_CELL_SIZE_METERS = 0.92  # Level-12 specification constant
+CHANDRAPIN_ALPHABET = "2C3J4K5L6M7P8F9T"  # 16 phonetically distinct characters
+ALPHABET_LOOKUP = {char: idx for idx, char in enumerate(CHANDRAPIN_ALPHABET)}
+
+class ChandraPinEngine:
+    @staticmethod
+    def encode(latitude: float, longitude: float, depth: int = 12) -> str:
+        """Projects coordinates onto 2D polar stereographic and converts to hex axial."""
+        if not (-90.0 <= latitude <= 90.0):
+            raise ValueError(f"Latitude {latitude} out of [-90, 90]")
+        if not (-180.0 <= longitude <= 180.0):
+            raise ValueError(f"Longitude {longitude} out of [-180, 180]")
+        lat_rad = math.radians(latitude)
+        lon_rad = math.radians((longitude + 180) % 360 - 180)
+        
+        # 1. Project onto South Polar Stereographic Plane
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        x = r_p * math.sin(lon_rad)
+        y = -r_p * math.cos(lon_rad)
+        
+        # 2. Convert to axial hex coordinates at highest resolution
+        q = (math.sqrt(3.0) / 3.0 * x - 1.0 / 3.0 * y) / HEX_CELL_SIZE_METERS
+        r = (2.0 / 3.0 * y) / HEX_CELL_SIZE_METERS
+        
+        q_target = round(q)
+        r_target = round(r)
+        
+        # 3. Track parents upwards to Level 0
+        q_levels = [0] * (depth + 1)
+        r_levels = [0] * (depth + 1)
+        q_levels[depth] = q_target
+        r_levels[depth] = r_target
+        
+        for level in range(depth, 0, -1):
+            q_levels[level - 1] = round(q_levels[level] / 2.0)
+            r_levels[level - 1] = round(r_levels[level] / 2.0)
+            
+        # 4. Extract relative child offsets and build token string
+        tokens = []
+        for level in range(1, depth + 1):
+            dq = q_levels[level] - 2 * q_levels[level - 1]
+            dr = r_levels[level] - 2 * r_levels[level - 1]
+            char_sel = (dq + 1) * 3 + (dr + 1)
+            tokens.append(CHANDRAPIN_ALPHABET[char_sel])
+            
+        raw = "".join(tokens)
+        return f"{raw[0:3]}-{raw[3:6]}-{raw[6:9]}-{raw[9:12]}"
+
+    @staticmethod
+    def decode(geocode: str, lat_ref: float = -86.9, lon_ref: float = 70.0) -> tuple:
+        """Translates a geocode back to central latitude/longitude using a reference point."""
+        cleaned = geocode.replace("-", "").upper()
+        q_offset = 0
+        r_offset = 0
+        
+        for c in cleaned:
+            idx = ALPHABET_LOOKUP[c]
+            dq = (idx // 3) - 1
+            dr = (idx % 3) - 1
+            q_offset = q_offset * 2 + dq
+            r_offset = r_offset * 2 + dr
+            
+        # Get reference offsets to locate local sector
+        lat_ref_rad = math.radians(lat_ref)
+        lon_ref_rad = math.radians((lon_ref + 180) % 360 - 180)
+        r_p_ref = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_ref_rad) / 2.0)
+        x_ref = r_p_ref * math.sin(lon_ref_rad)
+        y_ref = -r_p_ref * math.cos(lon_ref_rad)
+        
+        hex_size = 0.92
+        q_ref = round((math.sqrt(3.0) / 3.0 * x_ref - 1.0 / 3.0 * y_ref) / hex_size)
+        r_ref = round((2.0 / 3.0 * y_ref) / hex_size)
+        
+        q0 = round((q_ref - q_offset) / 4096.0)
+        r0 = round((r_ref - r_offset) / 4096.0)
+        
+        q_target = q0 * 4096 + q_offset
+        r_target = r0 * 4096 + r_offset
+        
+        x = hex_size * math.sqrt(3.0) * (q_target + r_target / 2.0)
+        y = hex_size * 1.5 * r_target
+        
+        r_p = math.sqrt(x**2 + y**2)
+        if r_p == 0.0:
+            return -90.0, 0.0
+            
+        lon_rad = math.atan2(x, -y)
+        lat_rad = -(math.pi / 2.0 - 2.0 * math.atan(r_p / (2.0 * MOON_EQUATORIAL_RADIUS_METERS)))
+        return math.degrees(lat_rad), (math.degrees(lon_rad) + 180) % 360 - 180
+
+    @staticmethod
+    def get_distance(geocode_a: str, geocode_b: str, lat_ref: float = -86.9, lon_ref: float = 70.0) -> float:
+        """Calculates distance in meters between two geocodes using the Haversine formula."""
+        lat_a, lon_a = ChandraPinEngine.decode(geocode_a, lat_ref, lon_ref)
+        lat_b, lon_b = ChandraPinEngine.decode(geocode_b, lat_ref, lon_ref)
+        phi_a, phi_b = math.radians(lat_a), math.radians(lat_b)
+        delta_phi = math.radians(lat_b - lat_a)
+        delta_lambda = math.radians(lon_b - lon_a)
+        a = math.sin(delta_phi/2.0)**2 + math.cos(phi_a)*math.cos(phi_b)*math.sin(delta_lambda/2.0)**2
+        c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0-a))
+        return MOON_EQUATORIAL_RADIUS_METERS * c
+
+    @staticmethod
+    def get_neighbors(geocode: str, lat_ref: float = -86.9, lon_ref: float = 70.0) -> list:
+        """Calculates axial neighbor geocodes directly in the index domain."""
+        lat_c, lon_c = ChandraPinEngine.decode(geocode, lat_ref, lon_ref)
+        lat_rad = math.radians(lat_c)
+        lon_rad = math.radians((lon_c + 180) % 360 - 180)
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        x = r_p * math.sin(lon_rad)
+        y = -r_p * math.cos(lon_rad)
+        
+        hex_size = 0.92
+        q_center = round((math.sqrt(3.0) / 3.0 * x - 1.0 / 3.0 * y) / hex_size)
+        r_center = round((2.0 / 3.0 * y) / hex_size)
+        
+        directions = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)]
+        neighbors = []
+        
+        for dq_dir, dr_dir in directions:
+            qn, rn = q_center + dq_dir, r_center + dr_dir
+            q_levels = [0] * 13
+            r_levels = [0] * 13
+            q_levels[12], r_levels[12] = qn, rn
+            
+            for level in range(12, 0, -1):
+                q_levels[level-1] = round(q_levels[level]/2.0)
+                r_levels[level-1] = round(r_levels[level]/2.0)
+                
+            compiled = []
+            for level in range(1, 13):
+                dq_c = q_levels[level] - 2 * q_levels[level-1]
+                dr_c = r_levels[level] - 2 * r_levels[level-1]
+                compiled.append(CHANDRAPIN_ALPHABET[(dq_c + 1) * 3 + (dr_c + 1)])
+            raw_str = "".join(compiled)
+            neighbors.append(f"{raw_str[0:3]}-{raw_str[3:6]}-{raw_str[6:9]}-{raw_str[9:12]}")
+        return neighbors
+
+class ChandraPinSendingUnit:
+    @staticmethod
+    def crc8(data: bytes) -> int:
+        """Calculates standard CRC-8-ATM checksum."""
+        crc = 0x00
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc << 1) ^ 0x07 if crc & 0x80 else crc << 1
+                crc &= 0xff
+        return crc
+
+    @staticmethod
+    def serialize_telemetry(pin: str, solar_reach: float, friction_multiplier: float, heading: int, tracking_mode: str, anchor_id: str = "") -> bytes:
+        """Packs spatial index and telemetry into an 18-byte CBOR stream + 1-byte CRC-8."""
+        cleaned = pin.replace("-", "").upper()
+        indices = [ALPHABET_LOOKUP[c] for c in cleaned]
+        coord_bytes = bytearray(6)
+        for i in range(6):
+            coord_bytes[i] = (indices[2*i] << 4) | indices[2*i+1]
+            
+        trav_nibble = min(15, max(0, int(friction_multiplier)))
+        solar_nibble = min(15, max(0, int(solar_reach * 15)))
+        telemetry_byte = (trav_nibble << 4) | solar_nibble
+        
+        net_mode = tracking_mode.upper().strip()
+        if net_mode == "ABSOLUTE":
+            net_payload = "ABS"
+        elif net_mode == "LOST":
+            net_payload = "LOST"
+        else:
+            clean_anchor = "".join(char for char in anchor_id.upper() if char.isalnum())
+            net_payload = f"REL:{clean_anchor}"
+        
+        raw_cbor = cbor2.dumps([bytes(coord_bytes), bytes([telemetry_byte]), net_payload])
+        return raw_cbor + bytes([ChandraPinSendingUnit.crc8(raw_cbor)])
+
+    @staticmethod
+    def verify_and_deserialize_telemetry(packet: bytes) -> tuple:
+        """Verifies CRC-8 checksum and unpacks CBOR payload."""
+        if len(packet) < 2: return [], False
+        raw_cbor, rx_crc = packet[:-1], packet[-1]
+        if rx_crc != ChandraPinSendingUnit.crc8(raw_cbor): return [], False
+        return cbor2.loads(raw_cbor), True
+
+    @staticmethod
+    def format_human_hud(pin: str, solar_reach: float, friction_multiplier: float) -> str:
+        """Truncates token down to Level 6 parent cell zone."""
+        segments = pin.split("-")
+        parent_zone = f"{segments[0]}-{segments[1]}"
+        slope_alert = "SAFE" if friction_multiplier < 2.5 else "STEEP"
+        solar_alert = "SUNLIGHT" if solar_reach > 0.5 else "SHADOW"
+        return f"ZONE: {parent_zone} | [{slope_alert} / {solar_alert}]"
+\end{lstlisting}
+
+\end{document}

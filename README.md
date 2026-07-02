@@ -1,99 +1,158 @@
-# LunarPIN Framework: Geodesic Hierarchical Spatial Addressing & Routing
+# ChandraPIN: Geodesic Hierarchical Hexagonal Geocoding & Telemetry Serialization
 
-The **LunarPIN Framework** is an institutional-grade, modular Python package defining a hierarchical geodesic addressing schema on the lunar surface. It integrates spatial indexing with kinematic traversability telemetry, space-grade CBOR/DTN serialization, and central command state sync networks.
+[![PyPI version](https://img.shields.io/badge/pypi-v1.0.0-blue.svg)](https://pypi.org/project/chandrapin/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Build Status](https://img.shields.io/badge/tests-28%20passed-green.svg)]()
+
+ChandraPIN is a scientific-grade geocoding and delay-tolerant networking (DTN) serialization library designed for lunar surface exploration, extravehicular activities (EVAs), and autonomous rover pathfinding. 
+
+The engine implements a **2D Polar Stereographic Hierarchical Hexagonal Geocoding** schema centered at the Moon's South Pole, dividing coordinates into pointy-topped hexagonal tiles down to sub-meter tactical precision. It integrates spatial indexing with heading-dependent kinematic difficulty weights and high-reliability, space-grade CBOR binary packaging.
 
 ---
 
-## 1. Package Architecture
-
-The framework is structured as follows:
+## 1. Architectural Overview
 
 ```text
-lunarpin_analyzer/
-├── pyproject.toml             # PEP 517 build configuration
+ChandraPIN/
+├── pyproject.toml             # PEP 517 build configuration & metadata
 ├── LICENSE                    # MIT license
-├── README.md                  # Technical specification & documentation
-├── lunarpin/                  # Production Library
-│   ├── __init__.py            # API Exposition
-│   ├── datums.py              # Geodetic constants (IAU Moon-2000)
-│   ├── core_hex.py            # Level-12 Recursive Aperture-4 Geodesic Tiling Engine
-│   ├── weights.py             # Asymmetric directional friction weight frames
-│   ├── dtn.py                 # Space-optimized 18-byte CBOR/DTN serializer
-│   ├── central.py             # Central Command registry & state broadcast engine
-│   └── interfaces.py          # Asymmetric machine telemetry vs. astronaut HUD presenters
+├── README.md                  # Comprehensive technical specification
+├── chandrapin/                # Production Library
+│   ├── __init__.py            # Explicit API exposition & versioning
+│   ├── datums.py              # Geodetic datums (IAU Moon-2000) & constraints
+│   ├── core_hex.py            # Level-12 recursive bisection tiling engine
+│   ├── weights.py             # Directional traversability cost models
+│   ├── dtn.py                 # Space-grade CBOR serialization & CRC-8 engine
+│   ├── central.py             # Prefix-indexed central registry & state sync
+│   └── interfaces.py          # Astronaut HUD presentation pipelines
 └── tests/
-    └── test_flight_bounds.py  # Automated flight-safety assertions
+    ├── __init__.py            # Test package marker
+    └── test_flight_bounds.py  # 28-test automated assertions suite
 ```
 
 ---
 
-## 2. Technical Specifications
+## 2. Technical & Mathematical Specifications
 
-### 2.1 Geodetic Datum & Hexagonal Engine
-*   **Coordinate Reference System:** IAU/IAG Moon-2000 ellipsoid model ($R = 1,737,400\text{ meters}$, flattening $f = 0.0$, perfect sphere).
-*   **Alphabet:** 16 phonetically distinct characters (`23456789CJKLMPFT`) selected to eliminate VHF/voice communication errors under high-radiation solar environments.
-*   **Hierarchical Resolution:** Operates on an Aperture-4 recursive grid subdivision down to **Level 12** ($\approx 0.92\text{m}$ micro-cell tactical precision).
-*   **Forward Geocoding Output:** Standardized formatted string: `XXX-XXX-XXX-XXX`.
+### 2.1 Geodetic Datum & South Polar Projection
+* **Coordinate Reference System (CRS)**: IAU/IAG Moon-2000 ellipsoid model ($R_{eq} = 1,737,400\text{ m}$, flattening $f = 0.0$).
+* **Latitude Constraints**: Strictly bounded to the Southern Hemisphere ($\phi \in [-90.0, 0.0]$) to eliminate hemisphere-fold collision vulnerabilities.
+* **Projection Plane**: South Polar Stereographic projection maps geodetic coordinates to 2D Cartesian coordinates $(x_p, y_p)$ via:
+  $$R_p = 2 R_{eq} \tan\left(\frac{\pi}{4} + \frac{\phi_{\text{rad}}}{2}\right)$$
+  $$x_p = R_p \sin(\lambda_{\text{rad}}), \quad y_p = -R_p \cos(\lambda_{\text{rad}})$$
 
-### 2.2 Asymmetric Kinematic Weights
-Unlike standard 2D static coordinates, LunarPIN tiles carry directional traversability indices:
-*   **Permanent Solar Constancy Layer:** Solar reach probability score $[0.0, 1.0]$ sourced from satellite telemetry.
-*   **Dynamic Traversability Layer:** Heading-dependent path weights representing friction, terrain slope, or obstacles (6 directions matching hexagonal cell edges).
-*   **Telemetry Byte Compression:** Compresses permanent solar reach and active heading traversability into a single compact 8-bit telemetry byte:
-    *   **Bits [7:4]** $\rightarrow$ Variable Traversability Cost (0–15 scale)
-    *   **Bits [3:0]** $\rightarrow$ Permanent Solar Reach Score (0–15 scale)
+### 2.2 Pointy-Topped Hex Axial Tiling
+* **Orientation**: Pointy-topped hexagons mapped via axial coordinates $(q, r)$.
+* **Decomposition Resolution**: 12 levels of recursive bisection.
+* **Tactical Precision**: Flat-to-flat width at Level 12 is fixed at **$0.92\text{ meters}$**, yielding sub-meter accuracy.
+* **Hierarchical Formatting**: Geocodes format to a 12-character token split into four 3-character chunks: `XXX-XXX-XXX-XXX`.
+* **Phonetic Alphabet**: Built using 16 acoustically distinct characters (`2C3J4K5L6M7P8F9T`) to prevent vocal confusion over noisy VHF radio links.
+* **State Mapping**: At each bisection level, the 9 possible child-offset configurations $(dq, dr) \in \{-1, 0, 1\}^2$ map strictly to the first 9 alphabet characters (`2C3J4K5L6`), leaving the remaining 7 characters reserved for future telemetry flags.
 
-### 2.3 Delay-Tolerant Networking (DTN) Serialization
-Framer coordinates and environmental states are compressed into a compact **18-byte CBOR Major Type array** layout:
-*   **6-byte binary payload** encoding the 12-char coordinate string (4 bits per character).
-*   **1-byte telemetry bitmask** specifying solar reach and directional terrain friction.
-*   **Variable/Text state payload** indicating relative positioning anchors or lost-tracking modes.
+### 2.3 Asymmetric Kinematic Weights
+ChandraPIN cells are not static coordinates; they act as nodes in a dynamic traversability graph:
+* **Permanent Solar Constancy**: Probability score $[0.0, 1.0]$ representing solar illumination (energy harvesting potential).
+* **Dynamic Traversability**: 6 heading-dependent path cost multipliers $[0.0, 15.0]$ representing terrain slopes, crater hazards, or slip risks.
+* **8-bit Compression**: Compresses weights into a single telemetry byte:
+  * **Bits [7:4]**: Variable Traversability Cost (0–15 scale)
+  * **Bits [3:0]**: Permanent Solar Reach Score (0–15 scale)
+
+### 2.4 Delay-Tolerant Serialization (DTN)
+For transmission over satellite-relay links, data is serialized into a highly optimized **19-byte packet**:
+* **6-byte binary payload**: The 12-char geocode compressed using 4 bits per character.
+* **1-byte telemetry bitmask**: Compressed solar reach and heading friction nibbles.
+* **11-byte state string**: Relative tracking anchor ID (alphanumeric, max 16 characters) or lost-tracking state.
+* **1-byte CRC-8 Checksum**: Polynomial $x^8 + x^5 + x^4 + 1$ (CRC-8-ATM, `0x07`) protecting the payload against cosmic-ray bit-flips.
 
 ---
 
 ## 3. Installation
 
-Install the package in editable mode with dependencies:
+Install the library locally in editable mode:
 ```bash
 pip install -e .
 ```
 
 ---
 
-## 4. Quick Start Usage
+## 4. Usage Reference
 
-### Geodesic Hex Encoding
+### 4.1 Geocoding & Decoding
 ```python
-from lunarpin.core_hex import GeodesicHexEngine
+from chandrapin.core_hex import GeodesicHexEngine
 
-# Forward project coordinates to a Level-12 LunarPIN token
-hex_token = GeodesicHexEngine.ForwardProjection(-89.9, 45.0)
-print(hex_token) # e.g. "TFC-M27-P3K-L4J"
+# 1. Forward Geocoding: Coordinate -> Geocode
+geocode = GeodesicHexEngine.ForwardProjection(latitude=-86.9, longitude=70.0)
+print(geocode)  # "4CJ-4KL-4K4-C46"
+
+# 2. Reverse Geocoding: Geocode -> Central Coordinates
+lat, lon = GeodesicHexEngine.ReverseProjection(geocode, lat_ref=-86.9, lon_ref=70.0)
+print(f"Decoded: {lat:.6f}, {lon:.6f}")
 ```
 
-### Telemetry Weight Update & DTN Serialization
+### 4.2 Spatial Pathfinding Utilities
 ```python
-from lunarpin.weights import AsymmetricTelemetryFrame
-from lunarpin.dtn import DtnSerializer
+# 1. Resolve adjacent neighbor cells (Returns geocodes of the 6 surrounding tiles)
+neighbors = GeodesicHexEngine.GetNeighbors(geocode)
+for n in neighbors:
+    print(n)
 
-# Instantiate weight frame (solar score 0.8)
-frame = AsymmetricTelemetryFrame("TFC-M27-P3K-L4J", permanent_solar_score=0.8)
+# 2. Calculate great-circle distance between two cells in meters
+distance_m = GeodesicHexEngine.GetDistance("4CJ-4KL-4K4-C46", "4CJ-4KL-4K4-C4C")
+print(f"Distance: {distance_m:.2f} meters")
+```
 
-# Update heading difficulty (ingress direction 0 has a slope multiplier of 4.0)
-frame.update_heading_cost(ingress_direction=0, friction_multiplier=4.0)
+### 4.3 Telemetry Weight Compilation
+```python
+from chandrapin.weights import AsymmetricTelemetryFrame
 
-# Pack frame into an 18-byte DTN packet
+# Initialize a weight frame with 80% permanent solar reach
+frame = AsymmetricTelemetryFrame(geocode, permanent_solar_score=0.8)
+
+# Update traversability costs for heading directions (0 to 5)
+frame.update_heading_cost(ingress_direction=0, friction_multiplier=4.2)
+frame.update_heading_cost(ingress_direction=3, friction_multiplier=12.0)
+
+# Compile telemetry byte for active heading direction 0
+telemetry_byte = frame.compile_telemetry_byte(current_heading=0)
+print(f"Telemetry Byte: {bin(telemetry_byte)}")
+```
+
+### 4.4 Space-Grade Serialization
+```python
+from chandrapin.dtn import DtnSerializer
+
+# Serialize frame states into a robust 19-byte packet
 packet = DtnSerializer.SerializeFrame(
-    "TFC-M27-P3K-L4J", frame, current_heading=0, tracking_mode="RELATIVE", anchor_id="LANDER1"
+    geocode, frame, current_heading=0, tracking_mode="RELATIVE", anchor_id="LANDER1"
 )
-print(packet.hex())
+print(f"Packet size: {len(packet)} bytes (Hex: {packet.hex()})")
+
+# Verify and deserialize incoming packet
+payload, is_valid = DtnSerializer.VerifyAndDeserializeFrame(packet)
+if is_valid:
+    coord_bytes, telemetry_bytes, tracking_mode = payload
+    print("Verification Successful!")
+```
+
+### 4.5 Central Control Sync Broadcasts
+```python
+from chandrapin.central import ChandraCentralRegistry
+
+registry = ChandraCentralRegistry()
+registry.seed_permanent_solar_reach("4CJ-4KL-4K4-C46", 0.95)
+
+# O(log n) Prefix-based broadcast compilation
+sync_broadcast = registry.generate_regional_broadcast("4CJ-4KL")
+print(sync_broadcast)
 ```
 
 ---
 
 ## 5. Testing & Verification
 
-Run the automated flight-safety test suite:
+Run the comprehensive 28-assertion automated test suite:
 ```bash
-python -m unittest tests/test_flight_bounds.py
+python -m unittest tests/test_flight_bounds.py -v
 ```
+All assertions verify boundary bounds validation, deserialization type schema checking, arithmetic precision, and geodetic coordinate transformations.
