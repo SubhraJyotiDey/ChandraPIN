@@ -132,10 +132,11 @@ class FlightSoftwareFrameworkChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             GeodesicHexEngine.ForwardProjection(-91.0, 70.0)
         with self.assertRaises(ValueError):
-            # Reject positive latitudes in South Polar projection
-            GeodesicHexEngine.ForwardProjection(45.0, 70.0)
-        with self.assertRaises(ValueError):
-            GeodesicHexEngine.ForwardProjection(0.1, 70.0)
+            GeodesicHexEngine.ForwardProjection(91.0, 70.0)
+
+        # Confirm positive latitudes now resolve successfully
+        token_north = GeodesicHexEngine.ForwardProjection(45.0, 70.0)
+        self.assertEqual(len(token_north), 15)
 
     def test_crit1_longitude_bounds_rejection(self):
         """CRIT-1: Verify that out-of-range longitudes raise ValueError."""

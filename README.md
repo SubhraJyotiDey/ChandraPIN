@@ -36,7 +36,7 @@ ChandraPIN/
 
 ### 2.1 Geodetic Datum & South Polar Projection
 * **Coordinate Reference System (CRS)**: IAU/IAG Moon-2000 ellipsoid model ($R_{eq} = 1,737,400\text{ m}$, flattening $f = 0.0$).
-* **Latitude Constraints**: Strictly bounded to the Southern Hemisphere ($\phi \in [-90.0, 0.0]$) to eliminate hemisphere-fold collision vulnerabilities.
+* **Latitude Constraints**: Bounded to the entire Moon ($\phi \in [-90.0, 90.0]$).
 * **Projection Plane**: South Polar Stereographic projection maps geodetic coordinates to 2D Cartesian coordinates $(x_p, y_p)$ via:
   $$R_p = 2 R_{eq} \tan\left(\frac{\pi}{4} + \frac{\phi_{\text{rad}}}{2}\right)$$
   $$x_p = R_p \sin(\lambda_{\text{rad}}), \quad y_p = -R_p \cos(\lambda_{\text{rad}})$$

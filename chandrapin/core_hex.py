@@ -48,11 +48,12 @@ class GeodesicHexEngine:
                 f"Depth {depth} out of valid range [1, {MAX_RECURSION_DEPTH}]"
             )
 
-        lat_rad = math.radians(latitude)
+        lat_val = min(89.99999, latitude)
+        lat_rad = math.radians(lat_val)
         lon_rad = math.radians((longitude + 180) % 360 - 180)
 
-        # 1. Project onto South Polar Stereographic Plane
-        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        # 1. Project onto South Polar Stereographic Plane (covers the entire Moon)
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_rad / 2.0)
         x = r_p * math.sin(lon_rad)
         y = -r_p * math.cos(lon_rad)
 
@@ -118,7 +119,7 @@ class GeodesicHexEngine:
         # 1. Calculate projected Cartesian reference point
         lat_ref_rad = math.radians(lat_ref)
         lon_ref_rad = math.radians((lon_ref + 180) % 360 - 180)
-        r_p_ref = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_ref_rad) / 2.0)
+        r_p_ref = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_ref_rad / 2.0)
         x_ref = r_p_ref * math.sin(lon_ref_rad)
         y_ref = -r_p_ref * math.cos(lon_ref_rad)
 
@@ -160,7 +161,7 @@ class GeodesicHexEngine:
             return -90.0, 0.0  # Exact South Pole center
 
         lon_rad = math.atan2(x, -y)
-        lat_rad = -(math.pi / 2.0 - 2.0 * math.atan(r_p / (2.0 * MOON_EQUATORIAL_RADIUS_METERS)))
+        lat_rad = 2.0 * math.atan(r_p / (2.0 * MOON_EQUATORIAL_RADIUS_METERS)) - math.pi / 2.0
 
         lat = math.degrees(lat_rad)
         lon = math.degrees(lon_rad)
@@ -210,9 +211,10 @@ class GeodesicHexEngine:
         lat_center, lon_center = GeodesicHexEngine.ReverseProjection(geocode, lat_ref, lon_ref)
 
         # Recalculate its q_target, r_target
-        lat_rad = math.radians(lat_center)
+        lat_val = min(89.99999, lat_center)
+        lat_rad = math.radians(lat_val)
         lon_rad = math.radians((lon_center + 180) % 360 - 180)
-        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_rad / 2.0)
         x = r_p * math.sin(lon_rad)
         y = -r_p * math.cos(lon_rad)
 

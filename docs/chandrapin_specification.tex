@@ -85,7 +85,7 @@ The ChandraPIN protocol addresses these constraints by achieving the following o
 \section{Selenographic Projection and Tiling Logic}
 % ==========================================
 \subsection{Polar Stereographic Projection}
-The ChandraPIN projection operates centered at the South Pole. Given a Selenographic Latitude $\phi \in [-90^\circ, 0^\circ]$ and Longitude $\lambda \in [-180^\circ, 180^\circ]$, the coordinates are projected using the Moon's equatorial radius $\req = 1,737,400$~meters:
+The ChandraPIN projection operates centered at the South Pole. Given a Selenographic Latitude $\phi \in [-90^\circ, 90^\circ]$ and Longitude $\lambda \in [-180^\circ, 180^\circ]$, the coordinates are projected using the Moon's equatorial radius $\req = 1,737,400$~meters:
 \begin{align}
     R_p &= 2 \cdot \req \cdot \tan\left(\frac{\pi}{4} + \frac{\phi_{\text{rad}}}{2}\right) \\
     x_p &= R_p \cdot \sin(\lambda_{\text{rad}}) \\
@@ -311,11 +311,12 @@ class ChandraPinEngine:
             raise ValueError(f"Latitude {latitude} out of [-90, 90]")
         if not (-180.0 <= longitude <= 180.0):
             raise ValueError(f"Longitude {longitude} out of [-180, 180]")
-        lat_rad = math.radians(latitude)
+        lat_val = min(89.99999, latitude)
+        lat_rad = math.radians(lat_val)
         lon_rad = math.radians((longitude + 180) % 360 - 180)
         
         # 1. Project onto South Polar Stereographic Plane
-        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_rad / 2.0)
         x = r_p * math.sin(lon_rad)
         y = -r_p * math.cos(lon_rad)
         
@@ -364,7 +365,7 @@ class ChandraPinEngine:
         # Get reference offsets to locate local sector
         lat_ref_rad = math.radians(lat_ref)
         lon_ref_rad = math.radians((lon_ref + 180) % 360 - 180)
-        r_p_ref = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_ref_rad) / 2.0)
+        r_p_ref = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_ref_rad / 2.0)
         x_ref = r_p_ref * math.sin(lon_ref_rad)
         y_ref = -r_p_ref * math.cos(lon_ref_rad)
         
@@ -386,7 +387,7 @@ class ChandraPinEngine:
             return -90.0, 0.0
             
         lon_rad = math.atan2(x, -y)
-        lat_rad = -(math.pi / 2.0 - 2.0 * math.atan(r_p / (2.0 * MOON_EQUATORIAL_RADIUS_METERS)))
+        lat_rad = 2.0 * math.atan(r_p / (2.0 * MOON_EQUATORIAL_RADIUS_METERS)) - math.pi / 2.0
         return math.degrees(lat_rad), (math.degrees(lon_rad) + 180) % 360 - 180
 
     @staticmethod
@@ -405,9 +406,10 @@ class ChandraPinEngine:
     def get_neighbors(geocode: str, lat_ref: float = -86.9, lon_ref: float = 70.0) -> list:
         """Calculates axial neighbor geocodes directly in the index domain."""
         lat_c, lon_c = ChandraPinEngine.decode(geocode, lat_ref, lon_ref)
-        lat_rad = math.radians(lat_c)
+        lat_val = min(89.99999, lat_c)
+        lat_rad = math.radians(lat_val)
         lon_rad = math.radians((lon_c + 180) % 360 - 180)
-        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 - abs(lat_rad) / 2.0)
+        r_p = 2.0 * MOON_EQUATORIAL_RADIUS_METERS * math.tan(math.pi / 4.0 + lat_rad / 2.0)
         x = r_p * math.sin(lon_rad)
         y = -r_p * math.cos(lon_rad)
         

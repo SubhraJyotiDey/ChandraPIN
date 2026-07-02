@@ -26,6 +26,6 @@ HEX_CELL_SIZE_METERS: Final[float] = 0.92
 
 # Valid coordinate ranges
 LATITUDE_MIN: Final[float] = -90.0
-LATITUDE_MAX: Final[float] = 0.0
+LATITUDE_MAX: Final[float] = 90.0
 LONGITUDE_MIN: Final[float] = -180.0
 LONGITUDE_MAX: Final[float] = 180.0
