@@ -10,6 +10,7 @@ authors = [
 ]
 description = "Modular ChandraPIN spatial addressing & pathfinding framework for lunar operations"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Python :: 3",
